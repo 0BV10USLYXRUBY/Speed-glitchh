@@ -1,0 +1,128 @@
+-- Speed Glitch (SG) Script — WalkSpeed 80 while jumping, 16 on ground
+local Players = game:GetService("Players")
+local LocalPlayer = Players.LocalPlayer
+
+local sgEnabled = false
+local groundSpeed = 16
+local airSpeed = 80
+local isAirborne = false
+
+local function getGuiParent()
+	local ok, coreGui = pcall(function()
+		return game:GetService("CoreGui")
+	end)
+	if ok and coreGui then
+		local probe = Instance.new("Frame")
+		probe.Name = "_Probe"
+		local parented = pcall(function()
+			probe.Parent = coreGui
+		end)
+		probe:Destroy()
+		if parented then
+			return coreGui
+		end
+	end
+	return LocalPlayer:WaitForChild("PlayerGui")
+end
+
+local guiParent = getGuiParent()
+if guiParent:FindFirstChild("SG_AirSpeed_Gui") then
+	guiParent.SG_AirSpeed_Gui:Destroy()
+end
+
+local screenGui = Instance.new("ScreenGui")
+screenGui.Name = "SG_AirSpeed_Gui"
+screenGui.ResetOnSpawn = false
+screenGui.Parent = guiParent
+
+local sgButton = Instance.new("TextButton")
+sgButton.Name = "SG"
+sgButton.Size = UDim2.new(0, 64, 0, 64)
+sgButton.Position = UDim2.new(0.8, 0, 0.45, 0)
+sgButton.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
+sgButton.TextColor3 = Color3.fromRGB(255, 255, 255)
+sgButton.Font = Enum.Font.GothamBold
+sgButton.TextSize = 20
+sgButton.Text = "SG"
+sgButton.Draggable = true
+sgButton.Active = true
+sgButton.Parent = screenGui
+
+local corner = Instance.new("UICorner")
+corner.CornerRadius = UDim.new(0, 14)
+corner.Parent = sgButton
+
+local stateConn = nil
+
+local function getTargetSpeed()
+	if sgEnabled and isAirborne then
+		return airSpeed
+	end
+	return groundSpeed
+end
+
+local function applySpeed(character)
+	if not character then return end
+	local humanoid = character:FindFirstChildOfClass("Humanoid")
+	if humanoid then
+		humanoid.WalkSpeed = getTargetSpeed()
+	end
+end
+
+local function bindCharacter(character)
+	if stateConn then
+		stateConn:Disconnect()
+		stateConn = nil
+	end
+	isAirborne = false
+
+	local humanoid = character:WaitForChild("Humanoid", 5)
+	if not humanoid then return end
+
+	humanoid.WalkSpeed = groundSpeed
+
+	stateConn = humanoid.StateChanged:Connect(function(_, newState)
+		if newState == Enum.HumanoidStateType.Jumping or newState == Enum.HumanoidStateType.Freefall then
+			isAirborne = true
+		elseif newState == Enum.HumanoidStateType.Landed
+			or newState == Enum.HumanoidStateType.Running
+			or newState == Enum.HumanoidStateType.RunningNoPhysics
+			or newState == Enum.HumanoidStateType.Climbing
+			or newState == Enum.HumanoidStateType.Seated then
+			isAirborne = false
+		end
+		applySpeed(character)
+	end)
+end
+
+sgButton.MouseButton1Click:Connect(function()
+	sgEnabled = not sgEnabled
+	if sgEnabled then
+		sgButton.BackgroundColor3 = Color3.fromRGB(0, 170, 90)
+	else
+		sgButton.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
+	end
+	if LocalPlayer.Character then
+		applySpeed(LocalPlayer.Character)
+	end
+end)
+
+task.spawn(function()
+	while true do
+		task.wait(0.25)
+		if sgEnabled and LocalPlayer.Character then
+			local humanoid = LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
+			if humanoid then
+				local desired = getTargetSpeed()
+				if humanoid.WalkSpeed ~= desired then
+					humanoid.WalkSpeed = desired
+				end
+			end
+		end
+	end
+end)
+
+if LocalPlayer.Character then
+	bindCharacter(LocalPlayer.Character)
+end
+LocalPlayer.CharacterAdded:Connect(bindCharacter)
